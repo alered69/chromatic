@@ -1,0 +1,825 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Chromatic DGT</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: strumento da banco — testata con selettore modalità, schede come le pagine del display originale, lettura grande al centro, riga FREQ/PREC fissa sotto */
+:root {
+  --bg: #eef0f2;
+  --panel: #ffffff;
+  --ink: #15191e;
+  --muted: #5b6470;
+  --line: #d5d9df;
+  --screen: #10151b;
+  --screen-ink: #f3f5f7;
+  --amber: #b7790a;
+  --amber-screen: #ffd23f;
+  --red: #b3261e;
+  --red-screen: #ff6b5e;
+  --ok: #1d7a46;
+  --warn: #a35a00;
+  --accent: var(--amber);
+  --accent-screen: var(--amber-screen);
+  --f-display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --f-body: "Barlow", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0c0f13; --panel: #151a20; --ink: #e8ebef; --muted: #98a2ae; --line: #29313b;
+    --screen: #05070a; --screen-ink: #f3f5f7;
+    --amber: #f2b632; --red: #ff7a6e; --ok: #4cc583; --warn: #f0a24a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0c0f13; --panel: #151a20; --ink: #e8ebef; --muted: #98a2ae; --line: #29313b;
+  --screen: #05070a; --screen-ink: #f3f5f7;
+  --amber: #f2b632; --red: #ff7a6e; --ok: #4cc583; --warn: #f0a24a;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--ink); font: 15px/1.5 var(--f-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 16px 48px;
+}
+body.swing { --accent: var(--red); --accent-screen: var(--red-screen); }
+.wrap { max-width: 880px; margin: 0 auto; display: grid; gap: 16px; }
+header { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px; }
+.brand { display: grid; gap: 0; }
+.brand small { font: 600 12px/1.2 var(--f-body); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.brand h1 { margin: 0; font: 700 34px/1 var(--f-display); letter-spacing: .02em; text-transform: uppercase; }
+.brand h1 span { color: var(--accent); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); }
+.seg button { border: 0; background: none; color: var(--muted); padding: 8px 14px; font: 600 14px var(--f-body); cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+:root[data-theme="dark"] .seg button[aria-pressed="true"] { color: #000; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .seg button[aria-pressed="true"] { color: #000; } }
+button, input, select { font: inherit; }
+button:focus-visible, input:focus-visible, select:focus-visible, .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: thin; border-bottom: 1px solid var(--line); }
+.tab { flex: none; border: 0; background: none; padding: 8px 12px; color: var(--muted); font: 600 13px/1 var(--f-body); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; border-bottom: 3px solid transparent; }
+.tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: grid; gap: 14px; min-width: 0; }
+.panel h2 { margin: 0; font: 600 20px/1.2 var(--f-display); letter-spacing: .04em; text-transform: uppercase; }
+.panel p { margin: 0; max-width: 65ch; color: var(--muted); }
+
+/* the instrument screen */
+.screen { background: var(--screen); color: var(--screen-ink); border-radius: 10px; padding: 18px 18px 12px; display: grid; gap: 10px; font-variant-numeric: tabular-nums; }
+.screen .title { font: 600 14px/1 var(--f-display); letter-spacing: .2em; text-transform: uppercase; opacity: .7; }
+.readouts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px 24px; }
+.ro { display: grid; gap: 0; }
+.ro .k { font: 500 12px/1.3 var(--f-mono); letter-spacing: .08em; opacity: .65; text-transform: uppercase; }
+.ro .v { font: 700 clamp(40px, 9vw, 64px)/1 var(--f-display); }
+.ro .v small { font-size: .42em; font-weight: 600; opacity: .7; margin-left: 4px; }
+.ro.hi .v { color: var(--accent-screen); }
+.ro.sm .v { font-size: clamp(26px, 6vw, 36px); }
+.footline { display: flex; flex-wrap: wrap; gap: 6px 20px; border-top: 1px solid #ffffff22; padding-top: 8px; font: 500 13px/1.4 var(--f-mono); opacity: .85; }
+.footline b { font-weight: 500; color: var(--accent-screen); }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 99px; font: 600 12px/1.6 var(--f-body); letter-spacing: .04em; border: 1px solid currentColor; }
+.chip.live { color: var(--ok); }
+.chip.idle { color: var(--muted); }
+.chip.warn { color: var(--warn); }
+
+.controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.btn { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 8px; padding: 9px 14px; font-weight: 600; cursor: pointer; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+:root[data-theme="dark"] .btn.primary { color: #000; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .btn.primary { color: #000; } }
+.btn.big { padding: 18px 26px; font-size: 18px; }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.ghost { background: none; }
+label.file { cursor: pointer; }
+label.file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+
+.meter { flex: 1 1 160px; min-width: 120px; height: 10px; background: var(--line); border-radius: 99px; position: relative; overflow: hidden; }
+.meter i { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--accent); transition: width .06s linear; }
+.meter u { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--ink); }
+
+.form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 20px; }
+.field { display: grid; gap: 4px; min-width: 0; }
+.field > span { font: 600 12px/1.3 var(--f-body); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.field input, .field select { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font-variant-numeric: tabular-nums; }
+.field em { font-style: normal; font-size: 13px; color: var(--muted); }
+.note { font-size: 13px; color: var(--muted); border-left: 3px solid var(--accent); padding: 2px 0 2px 10px; max-width: 70ch; }
+
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font: 13px/1.4 var(--f-mono); font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align: left; }
+th { font: 600 11px/1.2 var(--f-body); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+
+.kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 24px; }
+.kv div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.kv dt, .kv span.k { color: var(--muted); }
+.kv b { font: 500 14px var(--f-mono); }
+
+.tapper { display: grid; gap: 10px; }
+.tapbtn { width: 100%; min-height: 120px; border-radius: 12px; border: 2px dashed var(--accent); background: none; color: var(--ink); font: 700 26px/1.1 var(--f-display); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; touch-action: manipulation; }
+.tapbtn.on { background: var(--accent); color: #fff; border-style: solid; }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: var(--bg); padding: 8px 16px; border-radius: 8px; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity .2s; }
+.toast.show { opacity: 1; }
+footer { color: var(--muted); font-size: 12px; text-align: center; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <small>PRO-T-ONE · versione web</small>
+      <h1 id="brandTitle">Chromatic <span>String Tuner</span></h1>
+    </div>
+    <div class="seg" role="group" aria-label="Modalità">
+      <button id="modeChroma" aria-pressed="true">String tuner</button>
+      <button id="modeSwing" aria-pressed="false">Swing tuner</button>
+    </div>
+  </header>
+
+  <!-- ===================== CHROMATIC ===================== -->
+  <section id="chroma" class="wrap" style="gap:16px">
+    <div class="panel">
+      <div class="controls">
+        <button class="btn primary" id="micBtn">Avvia microfono</button>
+        <span class="chip idle" id="micState">Microfono spento</span>
+        <div class="meter" title="Livello del segnale e soglia"><i id="meterBar"></i><u id="meterGate"></u></div>
+        <label class="btn ghost file">Analizza registrazione…<input type="file" id="audioFile" accept="audio/*"></label>
+      </div>
+      <div class="controls" style="font-size:13px;color:var(--muted)">
+        <label for="gate">Soglia di ascolto</label>
+        <input type="range" id="gate" min="0.002" max="0.15" step="0.001" style="flex:1 1 160px">
+        <span id="gateVal" style="font-family:var(--f-mono)"></span>
+      </div>
+    </div>
+
+    <nav class="tabs" role="tablist" id="chromaTabs">
+      <button class="tab" role="tab" data-page="freq">Frequency</button>
+      <button class="tab" role="tab" data-page="input">Input data</button>
+      <button class="tab" role="tab" data-page="tension">Dyn tension</button>
+      <button class="tab" role="tab" data-page="chdt">Dyn stiffness</button>
+      <button class="tab" role="tab" data-page="dra">Racquet stiffness</button>
+      <button class="tab" role="tab" data-page="hist">Storico</button>
+      <button class="tab" role="tab" data-page="settings">Settings</button>
+    </nav>
+
+    <div id="chromaScreen" class="screen">
+      <div class="title" id="scrTitle">Chromatic frequency</div>
+      <div class="readouts" id="scrReadouts"></div>
+      <div class="footline" id="scrFoot"></div>
+    </div>
+
+    <div class="panel" id="pageHelp"></div>
+
+    <div class="panel" id="pageInput" hidden>
+      <h2>Input data</h2>
+      <p>I valori di calibro, piatto, DKG e pattern sono salvati separatamente per ogni tipo di corda, come sul Chromatic.</p>
+      <div class="form">
+        <label class="field"><span>String</span><select id="inString"></select><em id="inStringDesc"></em></label>
+        <label class="field"><span>Gauge (mm)</span><input id="inGauge" type="number" step="0.01" min="0.5" max="2"><em>Diametro reale. Ibridi: diametro medio.</em></label>
+        <label class="field"><span>HdSize (sq in)</span><input id="inHead" type="number" step="0.5" min="30" max="140"></label>
+        <label class="field"><span>DKG-fk (%)</span><input id="inDkg" type="number" step="1" min="-100" max="100"><em>Correzione tensione per la macchina incordatrice.</em></label>
+        <label class="field"><span>CHDT-fk pattern</span><select id="inPattern"><option value="0">Large (14×16, 16×16, 18×16)</option><option value="1">Normal (16×19, 16×18)</option><option value="2">Narrow (18×20, 16×20, 16×21)</option></select></label>
+        <label class="field"><span>CHDT-fk fine</span><input id="inFine" type="number" step="0.1" min="-2" max="2"><em>Da −2.0 a +2.0, vale per tutte le corde.</em></label>
+      </div>
+    </div>
+
+    <div class="panel" id="pageHist" hidden>
+      <h2>Storico letture</h2>
+      <p>Ogni colpo sul piatto produce una riga. Sostituisce l'invio via Bluetooth del Chromatic.</p>
+      <div class="controls">
+        <button class="btn" id="histCopy">Copia testo</button>
+        <button class="btn" id="histCsv">Scarica CSV</button>
+        <button class="btn ghost" id="histClear">Svuota</button>
+        <span id="histConfirm" hidden><button class="btn" id="histClearYes">Conferma svuota</button></span>
+      </div>
+      <div class="tablewrap"><table id="histTable"></table></div>
+    </div>
+
+    <div class="panel" id="pageSettings" hidden>
+      <h2>Settings</h2>
+      <p>Densità specifica del materiale della corda (kg/m³). In linea generale non conviene modificarla.</p>
+      <div class="form">
+        <label class="field"><span>String</span><select id="setString"></select></label>
+        <label class="field"><span>Density</span><input id="setDensity" type="number" step="1" min="500" max="3000"></label>
+      </div>
+      <div class="controls">
+        <button class="btn" id="exportCfg">Esporta impostazioni</button>
+        <label class="btn file">Importa impostazioni…<input type="file" id="importCfg" accept="application/json,.json"></label>
+        <button class="btn ghost" id="factoryChroma">Ripristina valori di fabbrica</button>
+        <span id="factoryChromaConfirm" hidden><button class="btn" id="factoryChromaYes">Conferma ripristino</button></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== SWING ===================== -->
+  <section id="swing" class="wrap" style="gap:16px" hidden>
+    <nav class="tabs" role="tablist" id="swingTabs">
+      <button class="tab" role="tab" data-page="cal">Taratura</button>
+      <button class="tab" role="tab" data-page="rak">Racchetta</button>
+      <button class="tab" role="tab" data-page="sww">Swing weight</button>
+      <button class="tab" role="tab" data-page="spw">Spin weight</button>
+      <button class="tab" role="tab" data-page="sum">Riepilogo</button>
+      <button class="tab" role="tab" data-page="dbs">Digital balance</button>
+      <button class="tab" role="tab" data-page="sset">Settings</button>
+    </nav>
+
+    <div class="screen">
+      <div class="title" id="swTitle">Swing</div>
+      <div class="readouts" id="swReadouts"></div>
+      <div class="footline" id="swFoot"></div>
+    </div>
+
+    <div class="panel" id="swTimer">
+      <h2 id="tmTitle">Misura del periodo</h2>
+      <p id="tmHelp"></p>
+      <div class="tapper">
+        <button class="tapbtn" id="tapBtn">Tocca a ogni oscillazione</button>
+        <div class="controls">
+          <span class="chip idle" id="tapState">0 tocchi</span>
+          <button class="btn primary" id="tapUse" disabled>Usa questa misura</button>
+          <button class="btn ghost" id="tapReset">Azzera</button>
+        </div>
+        <div class="controls">
+          <label class="field" style="flex:1 1 200px"><span>Oppure periodo T inserito a mano (ms)</span><input id="manualT" type="number" step="1" min="100" max="5000" placeholder="es. 1650"></label>
+          <button class="btn" id="manualUse" style="align-self:end">Usa periodo</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" id="swPanel"></div>
+  </section>
+
+  <footer>Formule e valori di fabbrica dal firmware chroma_swing 0.91. Le impostazioni restano salvate in questo browser.</footer>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script id="core">
+/* ====== CORE: formule del firmware 0.91 (nessuna dipendenza dal DOM) ====== */
+const STRINGS = [
+  { n: "POLY-KV",   d: "Poliestere / kevlar" },
+  { n: "SOFT-POLY", d: "Poliestere soft" },
+  { n: "SYNT-GUT",  d: "Budello sintetico (poliammide)" },
+  { n: "MULTI-FIL", d: "Multifilamento" },
+  { n: "NAT-GUT",   d: "Budello naturale" },
+  { n: "HYB-P/M",   d: "Ibrido poliestere / multifilamento" },
+  { n: "HYB-P/GUT", d: "Ibrido poliestere / budello" },
+  { n: "HYB-M/GUT", d: "Ibrido multifilamento / budello" },
+  { n: "MANUAL",    d: "Impostazione manuale" },
+  { n: "SQUASH",    d: "Squash" },
+  { n: "BADMINTON", d: "Badminton" }
+];
+const FACTORY_CHROMA = {
+  head:    [98, 98, 98, 98, 98, 98, 98, 98, 98, 55, 45],
+  gauge:   [1.25, 1.25, 1.25, 1.25, 1.25, 1.25, 1.25, 1.25, 1.25, 1.20, 0.70],
+  density: [1375, 1350, 1100, 1050, 1250, 1200, 1300, 1200, 1300, 1000, 1000],
+  pattern: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+  dkg:     [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  sel: 0, fine: 0
+};
+const FACTORY_SWING = { T1: 0, T2: 0, wgt: 300, bal: 32.0, Ja: 250.0, Jb: 420.0, fk: 0, L: 685, hnd: 160.0, tip: 150.0, kBal: 20 };
+
+const sq = x => x * x;
+
+// ascoltaFrequenza(): tensione, CH-DT e D-RA dalla frequenza letta
+function chromaCalc(f, idx, c) {
+  const head = c.head[idx], gauge = c.gauge[idx], dens = c.density[idx];
+  const peso = 3.14 * sq(0.5 * gauge * 0.001) * 1.0 * dens;
+  const lung = 30.5 + (2.0 * head / 90.0 * head / 100.0);
+  const larg = lung * 0.75;
+  const costante = 0.78 * (lung / 100) * (larg / 100);
+  let kg = (sq(f) * (6.0 * costante * peso) + (2.0 * 9.8)) / 9.8 - (f - 525.0) * 0.02;
+  kg += kg * c.dkg[idx] / 100.0;
+  const lb = kg / 0.4535;
+  let chdt;
+  if (idx < 9) chdt = ((1.05 * f / 20.0 + (4000.0 * peso) - 1.25 * (head - 100.0)) + f / 15.5) / 2.0;
+  else if (idx === 9) chdt = f / 17;
+  else chdt = f / 40;
+  if (c.pattern[idx] === 0) chdt -= 1.5;
+  else if (c.pattern[idx] === 2) chdt += 1.5;
+  chdt += c.fine;
+  const dra = (f / 4.0) - (0.10 * ((f / 2.0) - 50.0));
+  return { f, chr: f / 15.0, kg, lb, chdtT: chdt, chdtM: chdt * 0.9, dra, kgmm: dra / 86, frameF: f / 2 };
+}
+
+// YIN, come AudioAnalyzeNoteFrequency del Teensy (soglia 0.15, probabilità = 1 − d'(τ))
+function yin(buf, sr, threshold = 0.15, minF = 65, maxF = 2100) {
+  const maxTau = Math.min(Math.floor(sr / minF), Math.floor(buf.length / 2));
+  const minTau = Math.max(2, Math.floor(sr / maxF));
+  const W = buf.length - maxTau;
+  const d = new Float64Array(maxTau + 1);
+  for (let tau = 1; tau <= maxTau; tau++) {
+    let s = 0;
+    for (let i = 0; i < W; i++) { const x = buf[i] - buf[i + tau]; s += x * x; }
+    d[tau] = s;
+  }
+  const cm = new Float64Array(maxTau + 1); cm[0] = 1;
+  let run = 0;
+  for (let tau = 1; tau <= maxTau; tau++) { run += d[tau]; cm[tau] = run > 0 ? d[tau] * tau / run : 1; }
+  let tau = -1;
+  for (let t = minTau; t <= maxTau; t++) {
+    if (cm[t] < threshold) { while (t + 1 <= maxTau && cm[t + 1] < cm[t]) t++; tau = t; break; }
+  }
+  if (tau < 0) return null;
+  let better = tau;
+  if (tau > 1 && tau < maxTau) {
+    const a = cm[tau - 1], b = cm[tau], c = cm[tau + 1], den = a + c - 2 * b;
+    if (den !== 0) better = tau + (a - c) / (2 * den);
+  }
+  return { f: sr / better, p: 1 - cm[tau] };
+}
+const validReading = r => r && r.p > 0.95 && r.f >= 70 && r.f <= 2000;
+const median = a => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+
+// roundHalfUnit() del firmware
+function roundHalfUnit(num) {
+  const fl = Math.floor(num), dec = num - fl;
+  if (dec < 0.25) return fl;
+  if (dec < 0.75) return fl + 0.5;
+  return Math.ceil(num);
+}
+// momento d'inerzia dal periodo T (ms), tarato con le due barre Ja/Jb
+function inertiaFromPeriod(T, s) {
+  const T1 = Math.min(s.T1, s.T2), T2 = Math.max(s.T1, s.T2);
+  const Ka = s.Ja * 39.44 / sq(T1);
+  const Kb = s.Jb * 39.44 / sq(T2);
+  const Km = (Ka + Kb) / 2;
+  const Tm = Math.floor((T1 + T2) / 2);
+  const K = T2 !== T1 ? ((Kb - Ka) / (T2 - T1)) * (T - Tm) : 0;
+  const raw = (Km + K) * (sq(T) / 39.44);
+  return roundHalfUnit(raw + s.fk);
+}
+// calcolaSwingLab(): tutti i valori derivati
+function swingDerived(s, SwW, SpW) {
+  const m = s.wgt / 1000, bal = s.bal;
+  const out = { SwWt: m * sq(bal), PkW: m * bal };
+  if (SwW) {
+    out.RecW = SwW - sq(bal - 10) * m;
+    out.RPR = SwW / out.SwWt;
+    out.RPR2 = out.RecW / s.wgt;
+    out.PTR = (out.RPR - 0.8) * 50;
+    out.Rcm = Math.sqrt(SwW / m);
+    const hw = x => 1000 * (m * out.RecW) / (out.RecW + m * sq(x - bal));
+    out.HWlow = hw(46); out.HWcen = hw(52); out.HWtop = hw(58);
+    out.Ipe = out.RecW + m * bal * bal;
+    out.MgRI = m * 9.8 * 100 * bal / out.Ipe;
+    out.Fpend = Math.sqrt(out.MgRI);
+  }
+  if (SwW && SpW) { out.TwW = SpW - SwW; out.TwWpct = out.TwW / SwW * 100; }
+  return out;
+}
+function classStrung(v) {
+  return v >= 335 ? "HEAVY++" : v >= 325 ? "HEAVY+" : v >= 315 ? "HEAVY" : v >= 300 ? "MEDIUM" : v >= 285 ? "MEDIUM/LIGHT" : v >= 260 ? "LIGHT" : "SUPER LIGHT";
+}
+function classUnstrung(v) {
+  return v >= 320 ? "HEAVY++" : v >= 310 ? "HEAVY+" : v >= 300 ? "HEAVY" : v >= 285 ? "MEDIUM" : v >= 260 ? "MEDIUM/LIGHT" : v >= 235 ? "LIGHT" : "SUPER LIGHT";
+}
+function digitalBalance(L, hnd, tip, kBal) {
+  return { weight: hnd + tip, balMm: ((L - kBal) * tip / (tip + hnd)) + ((kBal - 5.0) / 2.0) };
+}
+/* ====== END CORE ====== */
+</script>
+
+<script>
+/* ---------- storage ---------- */
+const KEY = "chromatic-dgt-v1";
+function load() { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch (e) { return null; } }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+const clone = o => JSON.parse(JSON.stringify(o));
+const defaults = () => ({ mode: "chroma", chromaPage: "freq", swingPage: "cal", gate: 0.01, chroma: clone(FACTORY_CHROMA), swing: clone(FACTORY_SWING), SwW: 0, SpW: 0, Tsw: 0, Tsp: 0, calL: 0, calH: 0, hist: [] });
+let state = Object.assign(defaults(), load() || {});
+state.chroma = Object.assign(clone(FACTORY_CHROMA), state.chroma);
+state.swing = Object.assign(clone(FACTORY_SWING), state.swing);
+
+const $ = id => document.getElementById(id);
+const fx = (v, d = 1) => (v == null || !isFinite(v)) ? "—" : v.toFixed(d);
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 1800); }
+function download(name, text, type) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); toast("Copiato"); }
+  catch (e) { download("chromatic.txt", text, "text/plain"); }
+}
+
+/* ---------- mode ---------- */
+function setMode(m) {
+  state.mode = m; save();
+  $("chroma").hidden = m !== "chroma"; $("swing").hidden = m !== "swing";
+  document.body.classList.toggle("swing", m === "swing");
+  $("modeChroma").setAttribute("aria-pressed", m === "chroma");
+  $("modeSwing").setAttribute("aria-pressed", m === "swing");
+  $("brandTitle").innerHTML = m === "chroma" ? "Chromatic <span>String Tuner</span>" : "Chromatic <span>Swing Tuner</span>";
+  if (m === "swing") renderSwing(); else renderChroma();
+}
+$("modeChroma").onclick = () => setMode("chroma");
+$("modeSwing").onclick = () => setMode("swing");
+
+/* =================== CHROMATIC =================== */
+let last = null;          // ultimo risultato (median della battuta)
+let liveProb = 0;
+const idx = () => state.chroma.sel;
+
+function fillStringSelects() {
+  for (const id of ["inString", "setString"]) {
+    $(id).innerHTML = STRINGS.map((s, i) => `<option value="${i}">${s.n}</option>`).join("");
+  }
+}
+function syncInputs() {
+  const c = state.chroma, i = c.sel;
+  $("inString").value = i; $("setString").value = i;
+  $("inStringDesc").textContent = STRINGS[i].d;
+  $("inGauge").value = c.gauge[i].toFixed(2);
+  $("inHead").value = c.head[i].toFixed(1);
+  $("inDkg").value = c.dkg[i];
+  $("inPattern").value = c.pattern[i];
+  $("inFine").value = c.fine.toFixed(1);
+  $("setDensity").value = c.density[i];
+}
+function bindInputs() {
+  const c = () => state.chroma;
+  const num = (el, lo, hi) => { const v = parseFloat(el.value); return isFinite(v) ? Math.min(hi, Math.max(lo, v)) : null; };
+  const onChange = () => { save(); recompute(); syncInputs(); renderChroma(); };
+  $("inString").onchange = e => { c().sel = +e.target.value; onChange(); };
+  $("setString").onchange = e => { c().sel = +e.target.value; onChange(); };
+  $("inGauge").onchange = e => { const v = num(e.target, 0.5, 2); if (v != null) c().gauge[idx()] = v; onChange(); };
+  $("inHead").onchange = e => { const v = num(e.target, 30, 140); if (v != null) c().head[idx()] = v; onChange(); };
+  $("inDkg").onchange = e => { const v = num(e.target, -100, 100); if (v != null) c().dkg[idx()] = Math.round(v); onChange(); };
+  $("inPattern").onchange = e => { c().pattern[idx()] = +e.target.value; onChange(); };
+  $("inFine").onchange = e => { const v = num(e.target, -2, 2); if (v != null) c().fine = Math.round(v * 10) / 10; onChange(); };
+  $("setDensity").onchange = e => { const v = num(e.target, 500, 3000); if (v != null) c().density[idx()] = Math.round(v); onChange(); };
+}
+function recompute() { if (last) last = Object.assign(chromaCalc(last.f, idx(), state.chroma), { p: last.p }); }
+
+const PAGES = {
+  freq: {
+    title: "Chromatic frequency",
+    ro: r => [["FREQ", fx(r?.f, 0), "Hz"], ["PREC", r ? Math.round(r.p * 100) : "—", "%"], ["CHR", fx(r?.chr, 1), "", true]],
+    help: `<h2>Frequenza di risonanza</h2><p>Tieni la racchetta per il manico e fai suonare il piatto corde con il manico di un set-off tool. Un lavoro di incordatura ottimo resta entro 0–5 Hz tra due telai, buono tra 5 e 10 Hz, accettabile fino a 15 Hz. 1 Hz vale circa 60–70 g di tensione reale.</p><p class="note">Misura sempre senza antivibrazione sul piatto corde.</p>`
+  },
+  tension: {
+    title: "Chromatic dyn_tension",
+    ro: r => [["T", fx(r?.kg, 1), "kg", true], ["T", fx(r?.lb, 1), "lbs"]],
+    foot: true,
+    help: `<h2>Tensione effettiva</h2><p>Tensione reale media sul piatto corde. Scarti di ±5 Hz (circa ±0.2 kg) sono accettabili. Se la tensione non torna con quella impostata in macchina, controlla tipo di corda, calibro reale, taratura della macchina e tecnica di incordatura.</p>`
+  },
+  chdt: {
+    title: "Chromatic dyn_stiffness",
+    ro: r => [["CHDT-T", fx(r?.chdtT, 1), ""], ["CHDT-M", fx(r?.chdtM, 1), "", true]],
+    foot: true,
+    help: `<h2>Rigidezza dinamica CH-DT</h2><p>CHDT-T è calcolato a 9–10 cm dalla testa della racchetta, CHDT-M a 15–16 cm. Si consiglia di cambiare le corde quando la tensione effettiva o il CH-DT calano del 15–20%.</p>`
+  },
+  dra: {
+    title: "Chromatic racquet stiffness",
+    ro: r => [["DRA", fx(r?.dra, 1), "", true], ["kg/mm", fx(r?.kgmm, 2), ""]],
+    foot: "frame",
+    help: `<h2>Rigidezza dinamica del telaio D-RA</h2><p>Telaio nudo, senza corde. Tieni la racchetta con due dita a 12–15 cm dal fondo del manico e batti la testa con il manico di un set-off tool. Scarti di ±5 Hz (±1 RA) sono buoni. Telai pieni di poliuretano o con smorzatori interni possono dare letture difficili.</p>`
+  }
+};
+
+function renderChroma() {
+  const page = state.chromaPage;
+  document.querySelectorAll("#chromaTabs .tab").forEach(t => t.setAttribute("aria-selected", t.dataset.page === page));
+  const def = PAGES[page] || PAGES.freq;
+  const r = last;
+  $("scrTitle").textContent = def.title;
+  $("scrReadouts").innerHTML = def.ro(r).map(([k, v, u, hi]) =>
+    `<div class="ro${hi ? " hi" : ""}"><span class="k">${k}</span><span class="v">${v}${u && v !== "—" ? `<small>${u}</small>` : ""}</span></div>`).join("");
+  const c = state.chroma, i = c.sel;
+  const ff = def.foot === "frame" ? r?.frameF : r?.f;
+  $("scrFoot").innerHTML = `${def.foot ? `<span>FREQ=<b>${fx(ff, 0)}Hz</b></span><span>PREC=<b>${r ? Math.round(r.p * 100) : "—"}%</b></span>` : ""}<span>${STRINGS[i].n} · ${c.gauge[i].toFixed(2)} mm · ${c.head[i].toFixed(1)} in² · ${["Large", "Normal", "Narrow"][c.pattern[i]]}</span>`;
+  $("pageHelp").innerHTML = def.help || "";
+  $("pageHelp").hidden = !PAGES[page];
+  $("chromaScreen").hidden = !PAGES[page];
+  $("pageInput").hidden = page !== "input";
+  $("pageHist").hidden = page !== "hist";
+  $("pageSettings").hidden = page !== "settings";
+  if (page === "hist") renderHist();
+}
+document.querySelectorAll("#chromaTabs .tab").forEach(t => t.onclick = () => { state.chromaPage = t.dataset.page; save(); renderChroma(); });
+
+/* ---- storico ---- */
+const HIST_COLS = ["Ora", "Corda", "Hz", "Prec %", "CHR", "kg", "lbs", "CHDT-T", "CHDT-M", "DRA", "kg/mm"];
+function histRow(h) { return [h.t, h.s, fx(h.f, 0), Math.round(h.p * 100), fx(h.chr, 1), fx(h.kg, 1), fx(h.lb, 1), fx(h.chdtT, 1), fx(h.chdtM, 1), fx(h.dra, 1), fx(h.kgmm, 2)]; }
+function renderHist() {
+  const rows = state.hist.slice().reverse();
+  $("histTable").innerHTML = `<thead><tr>${HIST_COLS.map(c => `<th>${c}</th>`).join("")}</tr></thead><tbody>${rows.length ? rows.map(h => `<tr>${histRow(h).map(v => `<td>${v}</td>`).join("")}</tr>`).join("") : `<tr><td colspan="11" style="text-align:left;color:var(--muted)">Nessuna lettura. Avvia il microfono e batti sul piatto corde.</td></tr>`}</tbody>`;
+}
+function pushHist(r) {
+  const c = state.chroma, i = c.sel;
+  state.hist.push(Object.assign({ t: new Date().toLocaleTimeString("it-IT"), s: `${STRINGS[i].n} ${c.gauge[i].toFixed(2)}` }, r));
+  if (state.hist.length > 200) state.hist.shift();
+  save();
+  if (state.chromaPage === "hist") renderHist();
+}
+$("histCopy").onclick = () => copyText([HIST_COLS.join("\t"), ...state.hist.map(h => histRow(h).join("\t"))].join("\n"));
+$("histCsv").onclick = () => download("chromatic-letture.csv", [HIST_COLS.join(";"), ...state.hist.map(h => histRow(h).join(";"))].join("\n"), "text/csv");
+$("histClear").onclick = () => { $("histConfirm").hidden = false; };
+$("histClearYes").onclick = () => { state.hist = []; save(); $("histConfirm").hidden = true; renderHist(); toast("Storico svuotato"); };
+
+/* ---- settings ---- */
+$("exportCfg").onclick = () => download("chromatic-impostazioni.json", JSON.stringify({ chroma: state.chroma, swing: state.swing, calL: state.calL, calH: state.calH }, null, 2), "application/json");
+$("importCfg").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (d.chroma) state.chroma = Object.assign(clone(FACTORY_CHROMA), d.chroma);
+    if (d.swing) state.swing = Object.assign(clone(FACTORY_SWING), d.swing);
+    if (d.calL != null) state.calL = d.calL; if (d.calH != null) state.calH = d.calH;
+    save(); syncInputs(); recompute(); renderChroma(); toast("Impostazioni importate");
+  } catch (err) { toast("File non valido: serve un JSON esportato da qui"); }
+  e.target.value = "";
+};
+$("factoryChroma").onclick = () => { $("factoryChromaConfirm").hidden = false; };
+$("factoryChromaYes").onclick = () => { state.chroma = clone(FACTORY_CHROMA); save(); syncInputs(); recompute(); renderChroma(); $("factoryChromaConfirm").hidden = true; toast("Valori di fabbrica ripristinati"); };
+
+/* ---- audio ---- */
+let ac = null, stream = null, analyser = null, raf = 0, buf = null;
+let tap = null;  // { vals:[], probs:[], lastValid, start }
+const FFT = 4096;
+
+function buildChain(ctx, src) {
+  // stessa catena del Teensy: amp 0.75 → passa-basso 2000 Hz → 3 passa-alto 80 Hz
+  const amp = ctx.createGain(); amp.gain.value = 0.75;
+  const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 2000; lp.Q.value = 0.7;
+  let node = lp; src.connect(amp); amp.connect(lp);
+  for (let k = 0; k < 3; k++) { const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 80; hp.Q.value = 0.7; node.connect(hp); node = hp; }
+  return node;
+}
+function rms(b) { let s = 0; for (let i = 0; i < b.length; i++) s += b[i] * b[i]; return Math.sqrt(s / b.length); }
+
+function feed(frame, sr, now) {
+  const level = rms(frame);
+  let reading = null;
+  if (level >= state.gate) {
+    const r = yin(frame, sr);
+    if (validReading(r)) reading = r;
+  }
+  if (reading) {
+    if (!tap) tap = { vals: [], probs: [], lastValid: now };
+    tap.vals.push(reading.f); tap.probs.push(reading.p); tap.lastValid = now;
+    const f = median(tap.vals);
+    last = Object.assign(chromaCalc(f, idx(), state.chroma), { p: Math.max(...tap.probs) });
+    return { level, changed: true };
+  }
+  if (tap && now - tap.lastValid > 350) {
+    if (tap.vals.length >= 2) pushHist(last);
+    tap = null;
+  }
+  return { level, changed: false };
+}
+
+let lastYin = 0;
+function loop() {
+  analyser.getFloatTimeDomainData(buf);
+  const now = performance.now();
+  const lv = rms(buf);
+  $("meterBar").style.width = Math.min(100, lv / 0.2 * 100) + "%";
+  if (now - lastYin > 45) {
+    lastYin = now;
+    const res = feed(buf, ac.sampleRate, now);
+    if (res.changed && PAGES[state.chromaPage]) renderChroma();
+  }
+  raf = requestAnimationFrame(loop);
+}
+async function startMic() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  } catch (e) {
+    $("micState").className = "chip warn";
+    $("micState").textContent = "Microfono non disponibile: consenti l'accesso nel browser";
+    return;
+  }
+  ac = new (window.AudioContext || window.webkitAudioContext)();
+  const src = ac.createMediaStreamSource(stream);
+  analyser = ac.createAnalyser(); analyser.fftSize = FFT;
+  buildChain(ac, src).connect(analyser);
+  buf = new Float32Array(FFT);
+  $("micBtn").textContent = "Ferma microfono";
+  $("micState").className = "chip live"; $("micState").textContent = "In ascolto · batti sul piatto";
+  loop();
+}
+function stopMic() {
+  cancelAnimationFrame(raf);
+  stream?.getTracks().forEach(t => t.stop()); ac?.close();
+  stream = ac = analyser = null;
+  $("micBtn").textContent = "Avvia microfono";
+  $("micState").className = "chip idle"; $("micState").textContent = "Microfono spento";
+  $("meterBar").style.width = "0";
+}
+$("micBtn").onclick = () => stream ? stopMic() : startMic();
+
+function syncGate() {
+  $("gate").value = state.gate; $("gateVal").textContent = state.gate.toFixed(3);
+  $("meterGate").style.left = Math.min(100, state.gate / 0.2 * 100) + "%";
+}
+$("gate").oninput = e => { state.gate = +e.target.value; syncGate(); save(); };
+
+$("audioFile").onchange = async e => {
+  const file = e.target.files[0]; if (!file) return;
+  $("micState").className = "chip idle"; $("micState").textContent = "Analisi in corso…";
+  try {
+    const tmp = new (window.AudioContext || window.webkitAudioContext)();
+    const decoded = await tmp.decodeAudioData(await file.arrayBuffer()); tmp.close();
+    const off = new OfflineAudioContext(1, decoded.length, decoded.sampleRate);
+    const src = off.createBufferSource(); src.buffer = decoded;
+    buildChain(off, src).connect(off.destination); src.start();
+    const data = (await off.startRendering()).getChannelData(0);
+    const sr = decoded.sampleRate, hop = Math.round(sr * 0.045);
+    const before = state.hist.length; tap = null;
+    for (let s = 0; s + FFT <= data.length; s += hop) feed(data.subarray(s, s + FFT), sr, s / sr * 1000);
+    feed(new Float32Array(FFT), sr, data.length / sr * 1000 + 1000);
+    const n = state.hist.length - before;
+    $("micState").textContent = n ? `${n} battute trovate nel file` : "Nessuna battuta valida nel file";
+    renderChroma();
+  } catch (err) {
+    $("micState").className = "chip warn"; $("micState").textContent = "Formato audio non leggibile da questo browser";
+  }
+  e.target.value = "";
+};
+
+/* =================== SWING =================== */
+const s = () => state.swing;
+const calibrated = () => s().T1 > 0 && s().T2 > 0 && s().T1 !== s().T2;
+let taps = [];
+
+const TIMER_TEXT = {
+  cal: ["Taratura con la barra", "Metti la barra sulla testa mobile, portala a destra e lasciala oscillare. Tocca il pulsante ogni volta che la barra ripassa dallo stesso punto nello stesso verso. Più oscillazioni conti, più la misura è precisa: almeno 5–6."],
+  sww: ["Swing weight", "Racchetta sullo Swing Module con il piatto di taglio (posizione 12–6). Portala a fondo corsa a destra, rilasciala senza forzare e tocca a ogni oscillazione completa."],
+  spw: ["Spin weight", "Racchetta con il piatto orizzontale (posizione 9–3). Portala a fondo corsa a destra, rilasciala senza forzare e tocca a ogni oscillazione completa."]
+};
+
+function tapPeriod() { return taps.length >= 2 ? (taps[taps.length - 1] - taps[0]) / (taps.length - 1) : 0; }
+function renderTap() {
+  const T = tapPeriod();
+  $("tapState").textContent = taps.length ? `${taps.length} tocchi · T = ${T ? T.toFixed(0) + " ms" : "—"}` : "0 tocchi";
+  $("tapState").className = "chip " + (taps.length >= 3 ? "live" : "idle");
+  $("tapUse").disabled = taps.length < 3;
+}
+function doTap() {
+  taps.push(performance.now()); renderTap();
+  const b = $("tapBtn"); b.classList.add("on"); setTimeout(() => b.classList.remove("on"), 90);
+}
+$("tapBtn").addEventListener("pointerdown", e => { e.preventDefault(); doTap(); });
+$("tapBtn").addEventListener("keydown", e => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); doTap(); } });
+$("tapReset").onclick = () => { taps = []; renderTap(); };
+$("tapUse").onclick = () => { usePeriod(Math.round(tapPeriod())); taps = []; renderTap(); };
+$("manualUse").onclick = () => { const v = parseFloat($("manualT").value); if (v >= 100 && v <= 5000) usePeriod(Math.round(v)); else toast("Inserisci un periodo tra 100 e 5000 ms"); };
+
+let calTarget = "L";
+function usePeriod(T) {
+  const p = state.swingPage;
+  if (p === "cal") {
+    if (calTarget === "L") state.calL = T; else state.calH = T;
+    if (state.calL && state.calH) { s().T1 = Math.min(state.calL, state.calH); s().T2 = Math.max(state.calL, state.calH); }
+    toast(`Taratura ${calTarget === "L" ? "inerzia minore" : "inerzia maggiore"} salvata: ${T} ms`);
+  } else if (p === "sww") {
+    if (!calibrated()) return toast("Prima completa la taratura");
+    state.Tsw = T; state.SwW = inertiaFromPeriod(T, s());
+  } else if (p === "spw") {
+    if (!calibrated()) return toast("Prima completa la taratura");
+    state.Tsp = T; state.SpW = inertiaFromPeriod(T, s());
+  }
+  save(); renderSwing();
+}
+
+function roHtml(list) {
+  return list.map(([k, v, u, hi, sm]) => `<div class="ro${hi ? " hi" : ""}${sm ? " sm" : ""}"><span class="k">${k}</span><span class="v">${v}${u && v !== "—" ? `<small>${u}</small>` : ""}</span></div>`).join("");
+}
+function kv(list) { return `<dl class="kv">${list.map(([k, v]) => `<div><dt>${k}</dt><b>${v}</b></div>`).join("")}</dl>`; }
+function field(id, label, value, step, extra = "") { return `<label class="field"><span>${label}</span><input id="${id}" type="number" step="${step}" value="${value}">${extra}</label>`; }
+
+function swingText() {
+  const d = swingDerived(s(), state.SwW, state.SpW), S = s();
+  return [
+    `Racquet weight = ${S.wgt}g`, `Racquet balance = ${fx(S.bal)}cm`,
+    `Swing weight* = ${fx(d.SwWt)}kgcmq`, `PickUp weight = ${fx(d.PkW)}kgcm`,
+    `Swing weight = ${fx(state.SwW)}kgcmq`,
+    state.SwW ? `STRUNG: ${classStrung(state.SwW)}` : "", state.SwW ? `UN-STRUNG: ${classUnstrung(state.SwW)}` : "",
+    `Spin weight = ${fx(state.SpW)}kgcmq`,
+    `Twist weight = ${fx(d.TwW)}kgcmq ${fx(d.TwWpct)}%`,
+    `Recoil weight = ${fx(d.RecW)}kgcmq`,
+    `rpr1 = ${fx(d.RPR, 3)} ${fx(d.PTR)}/10`, `rpr2 = ${fx(d.RPR2, 3)}`,
+    `RCmass = ${fx(d.Rcm)}cm`,
+    `HIT TOP = ${fx(d.HWtop, 0)}g, ${fx(d.HWtop * 100 / S.wgt)}%`,
+    `HIT CEN = ${fx(d.HWcen, 0)}g, ${fx(d.HWcen * 100 / S.wgt)}%`,
+    `HIT LOW = ${fx(d.HWlow, 0)}g, ${fx(d.HWlow * 100 / S.wgt)}%`
+  ].filter(Boolean).join("\n");
+}
+
+function renderSwing() {
+  let p = state.swingPage;
+  if (!calibrated() && ["sww", "spw"].includes(p)) p = state.swingPage = "cal";
+  document.querySelectorAll("#swingTabs .tab").forEach(t => t.setAttribute("aria-selected", t.dataset.page === p));
+  const S = s(), d = swingDerived(S, state.SwW, state.SpW);
+  const timer = TIMER_TEXT[p];
+  $("swTimer").hidden = !timer;
+  if (timer) { $("tmTitle").textContent = timer[0]; $("tmHelp").textContent = timer[1]; }
+  let title = "", ro = [], foot = "", panel = "";
+  const Tline = (T) => T ? `<span>T=<b>${T}ms</b></span><span>F=<b>${(1000 / T).toFixed(2)}Hz</b></span>` : "";
+
+  if (p === "cal") {
+    title = "SwingLab calibrazione";
+    ro = [["CALIB L", state.calL || "—", "ms", calTarget === "L"], ["CALIB H", state.calH || "—", "ms", calTarget === "H"]];
+    foot = calibrated() ? `<span>Taratura completa · T1=<b>${S.T1}</b> T2=<b>${S.T2}</b> ms</span>` : `<span>Taratura da completare: servono entrambe le misure</span>`;
+    panel = `<h2>Quale lato della barra stai misurando?</h2>
+      <div class="seg" role="group"><button id="calL" aria-pressed="${calTarget === "L"}">Inerzia minore · lato aperto fuori</button><button id="calH" aria-pressed="${calTarget === "H"}">Inerzia maggiore · lato chiuso fuori</button></div>
+      <p class="note">Rifai la taratura ogni volta che sposti il sistema, se la temperatura cambia in modo apprezzabile e a intervalli regolari. Fai 3–4 letture per verificare che il valore sia costante.</p>`;
+  } else if (p === "rak") {
+    title = "Settings racchetta";
+    ro = [["Swing weight*", fx(d.SwWt), "kgcmq", true], ["Pickup weight", fx(d.PkW), "kgcm"]];
+    panel = `<h2>Peso e bilanciamento</h2><div class="form">${field("rkW", "Weight (g)", S.wgt, 1)}${field("rkB", "Balance (cm)", S.bal.toFixed(1), 0.1)}</div>
+      <p class="note">Non servono per SwW, SpW e TwW. Servono per RcW, indici di polarizzazione, MgR/I, centro di massa e hitting weight.</p>`;
+  } else if (p === "sww") {
+    title = "Swing_weight";
+    ro = [["SwW", state.SwW ? fx(state.SwW) : "—", "kgcmq", true], ["Strung", state.SwW ? classStrung(state.SwW) : "—", "", false, true], ["Un-strung", state.SwW ? classUnstrung(state.SwW) : "—", "", false, true]];
+    foot = Tline(state.Tsw);
+  } else if (p === "spw") {
+    title = "Spin_weight";
+    ro = [["SpW", state.SpW ? fx(state.SpW) : "—", "kgcmq", true]];
+    foot = Tline(state.Tsp);
+  } else if (p === "sum") {
+    title = "Riepilogo";
+    ro = [["SwW", fx(state.SwW || null), "kgcmq", true, true], ["SpW", fx(state.SpW || null), "kgcmq", false, true], ["TwW", fx(d.TwW), "kgcmq", false, true]];
+    panel = `<h2>Tutti i valori</h2>${kv([
+      ["Rck wgt", S.wgt + " g"], ["Rck bal", fx(S.bal) + " cm"],
+      ["SwW · swingweight", fx(state.SwW || null) + " kgcmq"], ["SpW · spinweight", fx(state.SpW || null) + " kgcmq"],
+      ["TwW · twistweight", `${fx(d.TwW)} kgcmq · ${fx(d.TwWpct)}%`], ["RcW · recoilweight", fx(d.RecW) + " kgcmq"],
+      ["SwW* teorico", fx(d.SwWt) + " kgcmq"], ["PckW · pickup weight", fx(d.PkW) + " kgcm"],
+      ["rpr1 (pro-t-one)", `${fx(d.RPR, 3)} · ${fx(d.PTR)}/10`], ["rpr2 (Cross-Brody-Lindsey)", fx(d.RPR2, 3)],
+      ["Ipend", fx(d.Ipe, 0) + " kgcmq"], ["MgR/I", fx(d.MgRI, 2) + " Hz²"], ["Fpend", fx(d.Fpend, 2) + " Hz"],
+      ["RCmass · centro di massa", fx(d.Rcm) + " cm"],
+      ["Hitting weight TOP", `${fx(d.HWtop, 0)} g · ${fx(d.HWtop * 100 / S.wgt)}%`],
+      ["Hitting weight CEN", `${fx(d.HWcen, 0)} g · ${fx(d.HWcen * 100 / S.wgt)}%`],
+      ["Hitting weight LOW", `${fx(d.HWlow, 0)} g · ${fx(d.HWlow * 100 / S.wgt)}%`]
+    ])}<div class="controls"><button class="btn" id="swCopy">Copia testo</button><button class="btn" id="swTxt">Scarica .txt</button></div>`;
+  } else if (p === "dbs") {
+    const b = digitalBalance(S.L, S.hnd, S.tip, S.kBal);
+    title = "Digital balance";
+    ro = [["Weight", fx(b.weight), "g", true], ["Balance", fx(b.balMm), "mm"]];
+    panel = `<h2>Bilancia testa–manico</h2><div class="form">${field("dbL", "Length (mm)", S.L, 1, "<em>Lunghezza reale del telaio.</em>")}${field("dbH", "Handle Wgt (g)", S.hnd.toFixed(1), 0.1)}${field("dbT", "Tip Wgt (g)", S.tip.toFixed(1), 0.1)}${field("dbK", "kBal", S.kBal, 1, "<em>Fattore di macchina, non modificare se non richiesto.</em>")}</div>
+      <div class="controls"><button class="btn" id="dbUse">Usa come peso e bilanciamento della racchetta</button></div>`;
+  } else if (p === "sset") {
+    title = "Settings";
+    ro = [["Ja", fx(S.Ja), "kgcmq"], ["Jb", fx(S.Jb), "kgcmq"], ["SwW-FK", fx(S.fk), ""]];
+    panel = `<h2>Barra di calibrazione</h2><p>Ogni Chromatic ha la sua barra dedicata. Se non necessario non modificare questa pagina.</p>
+      <div class="form">${field("stJa", "Ja · barra leggera (kgcmq)", S.Ja.toFixed(1), 0.1)}${field("stJb", "Jb · barra pesante (kgcmq)", S.Jb.toFixed(1), 0.1)}${field("stFk", "SwW-FK fine tuning", S.fk.toFixed(1), 0.5)}</div>
+      <div class="controls"><button class="btn ghost" id="swFactory">Ripristina valori di fabbrica</button><span id="swFactoryConfirm" hidden><button class="btn" id="swFactoryYes">Conferma ripristino</button></span></div>`;
+  }
+  $("swTitle").textContent = title;
+  $("swReadouts").innerHTML = roHtml(ro);
+  $("swFoot").innerHTML = foot;
+  $("swFoot").hidden = !foot;
+  $("swPanel").innerHTML = panel;
+  $("swPanel").hidden = !panel;
+  bindSwingPanel(p);
+}
+function bindSwingPanel(p) {
+  const S = s();
+  const on = (id, fn) => { const el = $(id); if (el) el.onchange = e => { const v = parseFloat(e.target.value); if (isFinite(v)) { fn(v); recalcInertia(); save(); renderSwing(); } }; };
+  if (p === "cal") {
+    $("calL").onclick = () => { calTarget = "L"; renderSwing(); };
+    $("calH").onclick = () => { calTarget = "H"; renderSwing(); };
+  }
+  on("rkW", v => S.wgt = Math.round(v)); on("rkB", v => S.bal = Math.round(v * 10) / 10);
+  on("dbL", v => S.L = Math.round(v)); on("dbH", v => S.hnd = v); on("dbT", v => S.tip = v); on("dbK", v => S.kBal = Math.round(v));
+  on("stJa", v => S.Ja = v); on("stJb", v => S.Jb = v); on("stFk", v => S.fk = v);
+  if ($("dbUse")) $("dbUse").onclick = () => { const b = digitalBalance(S.L, S.hnd, S.tip, S.kBal); S.wgt = Math.round(b.weight); S.bal = Math.round(b.balMm) / 10; save(); toast(`Racchetta: ${S.wgt} g, ${S.bal.toFixed(1)} cm`); };
+  if ($("swCopy")) $("swCopy").onclick = () => copyText(swingText());
+  if ($("swTxt")) $("swTxt").onclick = () => download("chromatic-swing.txt", swingText(), "text/plain");
+  if ($("swFactory")) {
+    $("swFactory").onclick = () => { $("swFactoryConfirm").hidden = false; };
+    $("swFactoryYes").onclick = () => { state.swing = clone(FACTORY_SWING); state.calL = state.calH = 0; state.SwW = state.SpW = state.Tsw = state.Tsp = 0; save(); renderSwing(); toast("Valori di fabbrica ripristinati"); };
+  }
+}
+// se cambiano Ja/Jb/FK ricalcola dalle ultime misure di periodo
+function recalcInertia() {
+  if (!calibrated()) return;
+  if (state.Tsw) state.SwW = inertiaFromPeriod(state.Tsw, s());
+  if (state.Tsp) state.SpW = inertiaFromPeriod(state.Tsp, s());
+}
+document.querySelectorAll("#swingTabs .tab").forEach(t => t.onclick = () => {
+  if (["sww", "spw"].includes(t.dataset.page) && !calibrated()) { toast("Prima completa la taratura con la barra"); return; }
+  state.swingPage = t.dataset.page; taps = []; renderTap(); save(); renderSwing();
+});
+
+/* ---------- boot ---------- */
+fillStringSelects(); syncInputs(); bindInputs(); syncGate(); renderTap();
+setMode(state.mode);
+</script>
+</body>
+</html>
