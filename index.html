@@ -102,6 +102,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, .tab:focus-visi
 .btn:disabled { opacity: .45; cursor: not-allowed; }
 .btn.ghost { background: none; }
 label.file { cursor: pointer; }
+.micpick { display: flex; align-items: center; gap: 8px; flex: 1 1 240px; min-width: 0; font-size: 13px; color: var(--muted); }
+.micpick select { flex: 1; min-width: 0; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
 label.file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 
 .meter { flex: 1 1 160px; min-width: 120px; height: 10px; background: var(--line); border-radius: 99px; position: relative; overflow: hidden; }
@@ -155,6 +157,7 @@ footer { color: var(--muted); font-size: 12px; text-align: center; }
         <button class="btn primary" id="micBtn">Avvia microfono</button>
         <span class="chip idle" id="micState">Microfono spento</span>
         <div class="meter" title="Livello del segnale e soglia"><i id="meterBar"></i><u id="meterGate"></u></div>
+        <label class="micpick" for="micSelect"><span>Microfono</span><select id="micSelect"><option value="">Predefinito del sistema</option></select></label>
         <label class="btn ghost file">Analizza registrazione…<input type="file" id="audioFile" accept="audio/*"></label>
       </div>
       <div class="controls" style="font-size:13px;color:var(--muted)">
@@ -397,7 +400,7 @@ const KEY = "chromatic-dgt-v1";
 function load() { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch (e) { return null; } }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
 const clone = o => JSON.parse(JSON.stringify(o));
-const defaults = () => ({ mode: "chroma", chromaPage: "freq", swingPage: "cal", gate: 0.01, chroma: clone(FACTORY_CHROMA), swing: clone(FACTORY_SWING), SwW: 0, SpW: 0, Tsw: 0, Tsp: 0, calL: 0, calH: 0, hist: [] });
+const defaults = () => ({ mode: "chroma", chromaPage: "freq", swingPage: "cal", gate: 0.01, micId: "", chroma: clone(FACTORY_CHROMA), swing: clone(FACTORY_SWING), SwW: 0, SpW: 0, Tsw: 0, Tsp: 0, calL: 0, calH: 0, hist: [] });
 let state = Object.assign(defaults(), load() || {});
 state.chroma = Object.assign(clone(FACTORY_CHROMA), state.chroma);
 state.swing = Object.assign(clone(FACTORY_SWING), state.swing);
@@ -598,7 +601,15 @@ function loop() {
 }
 async function startMic() {
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    const audio = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+    if (state.micId) audio.deviceId = { exact: state.micId };
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio }); }
+    catch (e) {
+      if (!state.micId || e.name !== "OverconstrainedError" && e.name !== "NotFoundError") throw e;
+      // microfono salvato non più collegato: torna al predefinito
+      state.micId = ""; save(); delete audio.deviceId;
+      stream = await navigator.mediaDevices.getUserMedia({ audio });
+    }
   } catch (e) {
     $("micState").className = "chip warn";
     $("micState").textContent = "Microfono non disponibile: consenti l'accesso nel browser";
@@ -610,7 +621,9 @@ async function startMic() {
   buildChain(ac, src).connect(analyser);
   buf = new Float32Array(FFT);
   $("micBtn").textContent = "Ferma microfono";
-  $("micState").className = "chip live"; $("micState").textContent = "In ascolto · batti sul piatto";
+  const label = stream.getAudioTracks()[0]?.label;
+  $("micState").className = "chip live"; $("micState").textContent = "In ascolto" + (label ? " · " + label : "") + " · batti sul piatto";
+  listMics();
   loop();
 }
 function stopMic() {
@@ -622,6 +635,21 @@ function stopMic() {
   $("meterBar").style.width = "0";
 }
 $("micBtn").onclick = () => stream ? stopMic() : startMic();
+
+// elenco microfoni: i nomi compaiono dopo il primo permesso di accesso
+async function listMics() {
+  if (!navigator.mediaDevices?.enumerateDevices) { $("micSelect").disabled = true; return; }
+  let devs = [];
+  try { devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "audioinput" && d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications"); } catch (e) {}
+  $("micSelect").innerHTML = `<option value="">Predefinito del sistema</option>` +
+    devs.map((d, i) => `<option value="${d.deviceId}">${(d.label || "Microfono " + (i + 1)).replace(/[<>&]/g, "")}</option>`).join("");
+  $("micSelect").value = devs.some(d => d.deviceId === state.micId) ? state.micId : "";
+}
+$("micSelect").onchange = async e => {
+  state.micId = e.target.value; save();
+  if (stream) { stopMic(); await startMic(); }
+};
+navigator.mediaDevices?.addEventListener?.("devicechange", listMics);
 
 function syncGate() {
   $("gate").value = state.gate; $("gateVal").textContent = state.gate.toFixed(3);
@@ -818,7 +846,7 @@ document.querySelectorAll("#swingTabs .tab").forEach(t => t.onclick = () => {
 });
 
 /* ---------- boot ---------- */
-fillStringSelects(); syncInputs(); bindInputs(); syncGate(); renderTap();
+fillStringSelects(); syncInputs(); bindInputs(); syncGate(); renderTap(); listMics();
 setMode(state.mode);
 </script>
 </body>
